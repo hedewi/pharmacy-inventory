@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>جرد الصيدلية</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #f4f7f9;
+      --card: #ffffff;
+      --primary: #0f766e;
+      --primary-dark: #115e59;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --danger: #dc2626;
+      --warn: #d97706;
+      --ok: #15803d;
+    }
+    * { box-sizing: border-box; font-family: Tahoma, Arial, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 14px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    header h1 { margin: 0; font-size: 1.15rem; }
+    .status-bar { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; }
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.18);
+    }
+    .container { max-width: 1050px; margin: 16px auto; padding: 0 14px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 14px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+    }
+    label { display: block; font-size: 0.85rem; margin-bottom: 4px; color: var(--muted); }
+    input, button {
+      width: 100%;
+      padding: 9px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      font-size: 0.92rem;
+    }
+    button {
+      cursor: pointer;
+      border: none;
+      background: var(--primary);
+      color: #fff;
+      font-weight: bold;
+    }
+    button:hover { background: var(--primary-dark); }
+    button.secondary { background: #475569; }
+    button.danger { background: var(--danger); width: auto; padding: 6px 10px; font-size: 0.8rem; }
+    button.small { width: auto; padding: 6px 10px; font-size: 0.8rem; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+    .search-box { flex: 1; min-width: 220px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9rem; }
+    th, td { border-bottom: 1px solid var(--border); padding: 9px 8px; text-align: right; }
+    th { background: #f8fafc; color: var(--muted); font-size: 0.82rem; }
+    .exp-soon { color: var(--warn); font-weight: bold; }
+    .exp-bad { color: var(--danger); font-weight: bold; }
+    .exp-ok { color: var(--ok); }
+    .msg { font-size: 0.85rem; margin-top: 8px; color: var(--primary-dark); min-height: 18px; }
+    details.cfg { font-size: 0.85rem; }
+    details.cfg summary { cursor: pointer; font-weight: bold; color: var(--primary-dark); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>نظام جرد الصيدلية</h1>
+    <div class="status-bar">
+      <span id="syncStatus" class="badge">جاري التحميل...</span>
+      <button class="small secondary" onclick="syncNow()">مزامنة الآن</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <div class="card">
+      <h2 style="margin:0 0 12px;font-size:1rem;">إضافة أو تحديث صنف</h2>
+      <form id="itemForm" onsubmit="handleSave(event)">
+        <div class="grid">
+          <div>
+            <label for="name">اسم الصنف</label>
+            <input id="name" type="text" required placeholder="مثال: بنادول إكسترا" />
+          </div>
+          <div>
+            <label for="qty">الكمية (يقبل كسور)</label>
+            <input id="qty" type="number" step="0.01" min="0" required placeholder="مثال: 2.5" />
+          </div>
+          <div>
+            <label for="expiry">تاريخ الصلاحية</label>
+            <input id="expiry" type="date" required />
+          </div>
+          <div>
+            <label for="staff">اسم الموظف</label>
+            <input id="staff" type="text" placeholder="مثال: أحمد" />
+          </div>
+          <div style="display:flex;align-items:flex-end;">
+            <button type="submit">حفظ الصنف</button>
+          </div>
+        </div>
+        <div id="formMsg" class="msg"></div>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="toolbar">
+        <input id="searchInput" class="search-box" type="search" placeholder="ابحث باسم الصنف أو الموظف..." oninput="renderTable()" />
+        <span id="countLabel" style="font-size:0.85rem;color:var(--muted);">عدد الأصناف: 0</span>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>الصنف</th>
+              <th>الكمية</th>
+              <th>الصلاحية</th>
+              <th>الموظف</th>
+              <th>إجراءات</th>
+            </tr>
+          </thead>
+          <tbody id="inventoryBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <details class="cfg">
+        <summary>إعدادات ربط Supabase (اختياري)</summary>
+        <div class="grid" style="margin-top:10px;">
+          <div>
+            <label for="sbUrl">Supabase URL</label>
+            <input id="sbUrl" type="text" value="https://crtlnnphmivdorctehjk.supabase.co" />
+          </div>
+          <div>
+            <label for="sbKey">Supabase Anon Key</label>
+            <input id="sbKey" type="text" placeholder="ضع مفتاح anon key هنا" />
+          </div>
+          <div style="display:flex;align-items:flex-end;">
+            <button type="button" onclick="saveConfig()">حفظ الربط</button>
+          </div>
+        </div>
+      </details>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_ITEMS = 'pharmacy_inventory_items_v1';
+    const STORAGE_CFG = 'pharmacy_inventory_sb_cfg_v1';
+    const DEFAULT_URL = 'https://crtlnnphmivdorctehjk.supabase.co';
+    const TABLE_NAME = 'inventory_items';
+
+    let items = [];
+    let sbClient = null;
+
+    function getConfig() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_CFG) || '{}');
+        return {
+          url: (saved.url || DEFAULT_URL).trim(),
+          key: (saved.key || '').trim()
+        };
+      } catch {
+        return { url: DEFAULT_URL, key: '' };
+      }
+    }
+
+    function saveConfig() {
+      const url = document.getElementById('sbUrl').value.trim() || DEFAULT_URL;
+      const key = document.getElementById('sbKey').value.trim();
+      localStorage.setItem(STORAGE_CFG, JSON.stringify({ url, key }));
+      initSupabase();
+      syncNow();
+    }
+
+    function initSupabase() {
+      const cfg = getConfig();
+      document.getElementById('sbUrl').value = cfg.url;
+      document.getElementById('sbKey').value = cfg.key;
+      if (cfg.url && cfg.key && window.supabase) {
+        sbClient = window.supabase.createClient(cfg.url, cfg.key);
+      } else {
+        sbClient = null;
+      }
+    }
+
+    function loadLocal() {
+      try {
+        items = JSON.parse(localStorage.getItem(STORAGE_ITEMS) || '[]');
+      } catch {
+        items = [];
+      }
+      renderTable();
+    }
+
+    function saveLocal() {
+      localStorage.setItem(STORAGE_ITEMS, JSON.stringify(items));
+      renderTable();
+    }
+
+    function setStatus(text) {
+      document.getElementById('syncStatus').textContent = text;
+    }
+
+    async function syncNow() {
+      if (!sbClient) {
+        setStatus('محلي (أضف مفتاح Supabase للمزامنة)');
+        return;
+      }
+      setStatus('جاري المزامنة...');
+      try {
+        const { data, error } = await sbClient.from(TABLE_NAME).select('*').order('id', { ascending: false });
+        if (error) throw error;
+        if (Array.isArray(data) && data.length > 0) {
+          items = data;
+          saveLocal();
+        }
+        setStatus('متصل بـ Supabase');
+      } catch (err) {
+        setStatus('وضع محلي (تحقق من الجدول/المفتاح)');
+      }
+    }
+
+    async function pushItemToCloud(item) {
+      if (!sbClient) return;
+      try {
+        await sbClient.from(TABLE_NAME).upsert(item);
+        setStatus('متصل بـ Supabase');
+      } catch {
+        setStatus('محفوظ محلياً');
+      }
+    }
+
+    async function deleteItemFromCloud(id) {
+      if (!sbClient) return;
+      try {
+        await sbClient.from(TABLE_NAME).delete().eq('id', id);
+      } catch {}
+    }
+
+    async function handleSave(e) {
+      e.preventDefault();
+      const name = document.getElementById('name').value.trim();
+      const qty = parseFloat(document.getElementById('qty').value);
+      const expiry = document.getElementById('expiry').value;
+      const staff = document.getElementById('staff').value.trim() || 'فريق الصيدلية';
+      const msgEl = document.getElementById('formMsg');
+
+      if (!name || Number.isNaN(qty) || qty < 0 || !expiry) {
+        msgEl.textContent = 'يرجى إدخال بيانات صحيحة.';
+        return;
+      }
+
+      const existingIdx = items.findIndex(
+        x => x.name.trim().toLowerCase() === name.toLowerCase() && x.expiry === expiry
+      );
+
+      let record;
+      if (existingIdx >= 0) {
+        record = { ...items[existingIdx], qty, staff, updated_at: new Date().toISOString() };
+        items[existingIdx] = record;
+      } else {
+        record = {
+          id: Date.now(),
+          name,
+          qty,
+          expiry,
+          staff,
+          updated_at: new Date().toISOString()
+        };
+        items.unshift(record);
+      }
+
+      saveLocal();
+      await pushItemToCloud(record);
+      msgEl.textContent = 'تم حفظ الصنف بنجاح.';
+      e.target.reset();
+    }
+
+    async function quickAdjust(id, delta) {
+      const idx = items.findIndex(x => String(x.id) === String(id));
+      if (idx < 0) return;
+      const nextQty = Math.max(0, +(Number(items[idx].qty) + delta).toFixed(2));
+      items[idx] = { ...items[idx], qty: nextQty, updated_at: new Date().toISOString() };
+      saveLocal();
+      await pushItemToCloud(items[idx]);
+    }
+
+    async function removeItem(id) {
+      items = items.filter(x => String(x.id) !== String(id));
+      saveLocal();
+      await deleteItemFromCloud(id);
+    }
+
+    function expiryClass(dateStr) {
+      if (!dateStr) return '';
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const exp = new Date(dateStr + 'T00:00:00');
+      const diffDays = Math.ceil((exp - today) / (1000 * 60 * 60 * 24));
+      if (diffDays <= 0) return 'exp-bad';
+      if (diffDays <= 30) return 'exp-soon';
+      return 'exp-ok';
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    function renderTable() {
+      const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+      const filtered = items.filter(x =>
+        String(x.name || '').toLowerCase().includes(q) ||
+        String(x.staff || '').toLowerCase().includes(q)
+      );
+      document.getElementById('countLabel').textContent = 'عدد الأصناف: ' + filtered.length;
+      const tbody = document.getElementById('inventoryBody');
+
+      if (!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#64748b;">لا توجد أصناف مطابقة.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(item => `
+        <tr>
+          <td>${escapeHtml(item.name)}</td>
+          <td><strong>${Number(item.qty)}</strong></td>
+          <td class="${expiryClass(item.expiry)}">${escapeHtml(item.expiry)}</td>
+          <td>${escapeHtml(item.staff || '-')}</td>
+          <td style="white-space:nowrap;">
+            <button class="small secondary" onclick="quickAdjust('${item.id}', -1)">-1</button>
+            <button class="small secondary" onclick="quickAdjust('${item.id}', 1)">+1</button>
+            <button class="danger" onclick="removeItem('${item.id}')">حذف</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    initSupabase();
+    loadLocal();
+    syncNow();
+  </script>
+</body>
+</html>
